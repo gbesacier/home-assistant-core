@@ -18,7 +18,6 @@ from probatio.humanize import humanize_error
 
 from homeassistant.components import (
     camera,
-    cloud,
     conversation,
     notify as hass_notify,
     tag,
@@ -748,7 +747,13 @@ async def webhook_get_config(
         "theme_color": MANIFEST_JSON["theme_color"],
     }
 
-    if cloud.async_active_subscription(hass) and not await async_is_local_only_user(
+    cloud_active = False
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        cloud_active = cloud.async_active_subscription(hass)
+    if cloud_active and not await async_is_local_only_user(
         hass, config_entry.data[CONF_USER_ID]
     ):
         if CONF_CLOUDHOOK_URL in config_entry.data:

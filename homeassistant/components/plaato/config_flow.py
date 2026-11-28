@@ -5,7 +5,7 @@ from typing import Any, override
 import probatio
 from pyplaato.plaato import PlaatoDeviceType
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -13,7 +13,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import CONF_TOKEN, CONF_WEBHOOK_ID
-from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, callback
+from homeassistant.core import callback
 
 from .const import (
     CONF_CLOUDHOOK,
@@ -101,13 +101,7 @@ class PlaatoConfigFlow(ConfigFlow, domain=DOMAIN):
         use_webhook = self._init_info[CONF_USE_WEBHOOK]
 
         if use_webhook and user_input is None:
-            try:
-                webhook_id, webhook_url, cloudhook = await self._get_webhook_id()
-            except cloud.CloudNotConnected:
-                return self.async_abort(
-                    reason="cloud_not_connected",
-                    translation_domain=HOMEASSISTANT_DOMAIN,
-                )
+            webhook_id, webhook_url, cloudhook = await self._get_webhook_id()
             self._init_info[CONF_WEBHOOK_ID] = webhook_id
             self._init_info[CONF_CLOUDHOOK] = cloudhook
 
@@ -168,12 +162,15 @@ class PlaatoConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _get_webhook_id(self):
         """Generate webhook ID."""
         webhook_id = webhook.async_generate_id()
-        if cloud.async_active_subscription(self.hass):
-            webhook_url = await cloud.async_create_cloudhook(self.hass, webhook_id)
-            cloudhook = True
-        else:
-            webhook_url = webhook.async_generate_url(self.hass, webhook_id)
-            cloudhook = False
+        cloudhook = False
+        webhook_url = webhook.async_generate_url(self.hass, webhook_id)
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if cloud.async_active_subscription(self.hass):
+                webhook_url = await cloud.async_create_cloudhook(self.hass, webhook_id)
+                cloudhook = True
 
         return webhook_id, webhook_url, cloudhook
 

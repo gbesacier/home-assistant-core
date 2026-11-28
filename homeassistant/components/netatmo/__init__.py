@@ -2,7 +2,6 @@
 
 import logging
 
-from homeassistant.components import cloud
 from homeassistant.const import CONF_WEBHOOK_ID, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -92,7 +91,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetatmoConfigEntry) -> N
     data_handler.webhook_manager = webhook_manager
     entry.async_on_unload(webhook_manager.cancel_pending_attempt)
 
-    if cloud.async_active_subscription(hass):
+    cloud_active = False
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        cloud_active = cloud.async_active_subscription(hass)
+    if cloud_active:
         if cloud.async_is_connected(hass):
             await webhook_manager.async_ensure_registered()
         entry.async_on_unload(
@@ -133,14 +138,21 @@ async def async_unload_entry(hass: HomeAssistant, entry: NetatmoConfigEntry) -> 
 
 async def async_remove_entry(hass: HomeAssistant, entry: NetatmoConfigEntry) -> None:
     """Cleanup when entry is removed."""
-    if CONF_WEBHOOK_ID in entry.data and cloud.async_active_subscription(hass):
-        try:
-            _LOGGER.debug(
-                "Removing Netatmo cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
-            )
-            await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
-        except cloud.CloudNotAvailable:
-            pass
+    if (
+        CONF_WEBHOOK_ID in entry.data
+        and "cloud" in hass.config.components
+    ):
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        if cloud.async_active_subscription(hass):
+            try:
+                _LOGGER.debug(
+                    "Removing Netatmo cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
+                )
+                await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
+            except cloud.CloudNotAvailable:
+                pass
 
 
 async def async_remove_config_entry_device(

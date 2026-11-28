@@ -2,7 +2,6 @@
   "domain": "cast",
   "name": "Google Cast",
   "after_dependencies": [
-    "cloud",
     "http",
     "media_source",
     "plex",

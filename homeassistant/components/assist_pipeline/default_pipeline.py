@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import audioop  # pylint: disable=deprecated-module
-import hass_nabucasa
 
 from homeassistant.components import conversation, media_player, stt, tts, wake_word
 from homeassistant.const import MATCH_ALL, EntityStateAttribute
@@ -452,11 +451,6 @@ class _DefaultPipelineProcessor:
             )
         except asyncio.CancelledError, TimeoutError:
             raise  # expected
-        except hass_nabucasa.auth.Unauthenticated as src_error:
-            raise SpeechToTextError(
-                code="cloud-auth-failed",
-                message="Home Assistant Cloud authentication failed",
-            ) from src_error
         except Exception as src_error:
             _LOGGER.exception("Unexpected error during speech-to-text")
             raise SpeechToTextError(

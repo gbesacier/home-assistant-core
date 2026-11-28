@@ -3,10 +3,10 @@
 
 from contextlib import suppress
 from functools import partial
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, override
 
 from homeassistant.auth import EVENT_USER_REMOVED
-from homeassistant.components import cloud, intent, notify as hass_notify
+from homeassistant.components import intent, notify as hass_notify
 from homeassistant.components.webhook import (
     async_register as webhook_register,
     async_unregister as webhook_unregister,
@@ -63,6 +63,9 @@ from .live_activity.store import async_cleanup_expired_live_activity_tokens
 from .timers import async_handle_timer_event
 from .util import async_create_cloud_hook, supports_push
 from .webhook import handle_webhook
+
+if TYPE_CHECKING:
+    from homeassistant.components import cloud
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -140,6 +143,14 @@ async def _async_setup_cloudhook(
             data = dict(entry.data)
             data.pop(CONF_CLOUDHOOK_URL)
             hass.config_entries.async_update_entry(entry, data=data)
+
+    if "cloud" not in hass.config.components:
+        # The cloud integration is not available; drop any stale cloudhook
+        clean_cloudhook()
+        return
+
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
 
     if local_only:
         # Local-only user should not have a cloudhook
@@ -251,7 +262,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     store = hass.data[DOMAIN][DATA_STORE]
     await store.async_save(savable_state(hass))
 
-    if CONF_CLOUDHOOK_URL in entry.data:
+    if CONF_CLOUDHOOK_URL in entry.data and "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
         with suppress(cloud.CloudNotAvailable, ValueError):
             await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
 

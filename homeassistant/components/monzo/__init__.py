@@ -6,7 +6,6 @@ import logging
 from aiohttp import ClientError
 from monzopy import AuthorisationExpiredError, InvalidMonzoAPIResponseError
 
-from homeassistant.components import cloud
 from homeassistant.components.webhook import async_generate_id
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_WEBHOOK_ID, Platform
 from homeassistant.core import HomeAssistant
@@ -136,6 +135,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: MonzoConfigEntry) -> No
         ) as err:
             _LOGGER.warning("Unable to remove Monzo webhooks: %s", err)
 
-    if CONF_CLOUDHOOK_URL in entry.data:
+    if CONF_CLOUDHOOK_URL in entry.data and "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
         with contextlib.suppress(cloud.CloudNotAvailable):
             await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])

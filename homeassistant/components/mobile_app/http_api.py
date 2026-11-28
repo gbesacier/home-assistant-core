@@ -8,7 +8,6 @@ from aiohttp.web import Request, Response
 from nacl.secret import SecretBox
 import probatio
 
-from homeassistant.components import cloud
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
 from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.const import (
@@ -71,14 +70,18 @@ class RegistrationsView(HomeAssistantView):
         webhook_id = secrets.token_hex()
         user = request["hass_user"]
 
-        if (
-            not user.local_only
-            and cloud.async_active_subscription(hass)
-            and cloud.async_is_connected(hass)
-        ):
-            data[CONF_CLOUDHOOK_URL] = await async_create_cloud_hook(
-                hass, webhook_id, None
-            )
+        if "cloud" in hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if (
+                not user.local_only
+                and cloud.async_active_subscription(hass)
+                and cloud.async_is_connected(hass)
+            ):
+                data[CONF_CLOUDHOOK_URL] = await async_create_cloud_hook(
+                    hass, webhook_id, None
+                )
 
         data[CONF_WEBHOOK_ID] = webhook_id
 
@@ -98,9 +101,13 @@ class RegistrationsView(HomeAssistantView):
         )
 
         remote_ui_url = None
-        if not user.local_only and cloud.async_active_subscription(hass):
-            with suppress(cloud.CloudNotAvailable):
-                remote_ui_url = cloud.async_remote_ui_url(hass)
+        if "cloud" in hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if not user.local_only and cloud.async_active_subscription(hass):
+                with suppress(cloud.CloudNotAvailable):
+                    remote_ui_url = cloud.async_remote_ui_url(hass)
 
         return self.json(
             {

@@ -5,7 +5,6 @@ import re
 import aiohttp
 from loqedAPI import loqed
 
-from homeassistant.components import cloud
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
@@ -51,10 +50,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: LoqedConfigEntry) -> Non
                 f"The bridge at {host} rejected the credentials"
             ) from ex
         raise ConfigEntryNotReady(f"Unable to connect to bridge at {host}") from ex
-    except cloud.CloudNotAvailable as ex:
-        raise ConfigEntryNotReady(
-            "Unable to create Home Assistant Cloud webhook"
-        ) from ex
 
     await coordinator.async_config_entry_first_refresh()
 

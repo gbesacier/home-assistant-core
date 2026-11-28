@@ -3,13 +3,15 @@
 import asyncio
 import logging
 import secrets
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from homeassistant.components import cloud
 
 import aiohttp
 from aiohttp.web import Request
 import pyatmo
 
-from homeassistant.components import cloud
 from homeassistant.components.webhook import (
     async_generate_url as webhook_generate_url,
     async_register as webhook_register,
@@ -138,6 +140,9 @@ async def async_cloudhook_generate_url(
     hass: HomeAssistant, entry: NetatmoConfigEntry
 ) -> str:
     """Generate the full URL for a webhook_id."""
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     if CONF_CLOUDHOOK_URL not in entry.data:
         # Get or create: the cloud can still hold a hook this entry lost track of,
         # and creating a second one for the same id is refused outright
@@ -196,7 +201,13 @@ async def async_register_webhook(
         data = {**entry.data, CONF_WEBHOOK_ID: secrets.token_hex()}
         hass.config_entries.async_update_entry(entry, data=data)
 
-    if cloud.async_active_subscription(hass):
+    cloud_active = False
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        cloud_active = cloud.async_active_subscription(hass)
+    if cloud_active:
         try:
             webhook_url = await async_cloudhook_generate_url(hass, entry)
         except cloud.CloudNotAvailable:
@@ -206,7 +217,7 @@ async def async_register_webhook(
     else:
         webhook_url = webhook_generate_url(hass, entry.data[CONF_WEBHOOK_ID])
 
-    if entry.data["auth_implementation"] == cloud.DOMAIN and not webhook_url.startswith(
+    if entry.data["auth_implementation"] == "cloud" and not webhook_url.startswith(
         "https://"
     ):
         _LOGGER.warning(
@@ -279,9 +290,16 @@ class NetatmoWebhookManager:
             # Registering while the cloud is down points Netatmo at an endpoint
             # that cannot answer, and the failed deliveries suspend the URL
             settled = False
-            if not cloud.async_active_subscription(
-                self.hass
-            ) or cloud.async_is_connected(self.hass):
+            cloud_settled = True
+            if "cloud" in self.hass.config.components:
+                # Local import: the cloud integration is optional
+                from homeassistant.components import cloud  # noqa: PLC0415
+
+                cloud_settled = (
+                    not cloud.async_active_subscription(self.hass)
+                    or cloud.async_is_connected(self.hass)
+                )
+            if cloud_settled:
                 settled = await async_register_webhook(self.hass, self.entry)
 
             if settled:
@@ -301,6 +319,9 @@ class NetatmoWebhookManager:
 
     async def async_handle_cloud_state(self, state: cloud.CloudConnectionState) -> None:
         """Follow the cloud connection the webhook URL is delivered over."""
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
         self._attempt_delay = WEBHOOK_RETRY_DELAY
 
         if state is cloud.CloudConnectionState.CLOUD_CONNECTED:

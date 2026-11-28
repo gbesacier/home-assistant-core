@@ -9,7 +9,7 @@ import aiohttp
 from aiohttp.web import Request, Response
 from loqedAPI import loqed
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, callback
@@ -148,7 +148,13 @@ class LoqedDataCoordinator(DataUpdateCoordinator[StatusMessage]):
 
         self.config_entry.async_on_unload(_async_unregister_webhook)
 
-        if cloud.async_active_subscription(self.hass):
+        cloud_active = False
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            cloud_active = cloud.async_active_subscription(self.hass)
+        if cloud_active:
             webhook_url = await async_cloudhook_generate_url(
                 self.hass, self.config_entry
             )
@@ -231,6 +237,9 @@ async def async_cloudhook_generate_url(
     hass: HomeAssistant, entry: LoqedConfigEntry
 ) -> str:
     """Generate the full URL for a webhook_id."""
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     if CONF_CLOUDHOOK_URL not in entry.data:
         webhook_url = await cloud.async_create_cloudhook(
             hass, entry.data[CONF_WEBHOOK_ID]

@@ -2,7 +2,7 @@
 
 from aiohttp import web
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.const import CONF_WEBHOOK_ID, URL_API
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -131,7 +131,13 @@ async def async_get_or_create_registered_webhook_id_and_url(
         config[CONF_WEBHOOK_ID] = webhook_id
         updated_config = True
 
-    if cloud.async_active_subscription(hass):
+    cloud_active = False
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        cloud_active = cloud.async_active_subscription(hass)
+    if cloud_active:
         if not (cloudhook_url := config.get(CONF_CLOUDHOOK_URL)):
             cloudhook_url = await cloud.async_create_cloudhook(hass, webhook_id)
             config[CONF_CLOUDHOOK_URL] = cloudhook_url

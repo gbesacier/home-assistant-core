@@ -6,7 +6,6 @@ import logging
 
 from aiohttp.hdrs import X_FORWARDED_FOR, X_FORWARDED_HOST, X_FORWARDED_PROTO
 from aiohttp.web import Application, HTTPBadRequest, Request, StreamResponse, middleware
-from hass_nabucasa import remote
 
 from homeassistant.core import callback
 
@@ -75,10 +74,6 @@ def async_setup_forwarded(
         request: Request, handler: Callable[[Request], Awaitable[StreamResponse]]
     ) -> StreamResponse:
         """Process forwarded data by a reverse proxy."""
-        # Skip requests from Remote UI
-        if remote.is_cloud_request.get():
-            return await handler(request)
-
         # Handle X-Forwarded-For
         forwarded_for_headers: list[str] = request.headers.getall(X_FORWARDED_FOR, [])
         if not forwarded_for_headers:

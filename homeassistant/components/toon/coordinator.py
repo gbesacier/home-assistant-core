@@ -7,7 +7,7 @@ from typing import override
 from aiohttp import web
 from toonapi import Status, Toon, ToonError
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.components.webhook import (
     async_register as webhook_register,
     async_unregister as webhook_unregister,
@@ -61,7 +61,13 @@ class ToonDataUpdateCoordinator(DataUpdateCoordinator[Status]):
             data = {**self.config_entry.data, CONF_WEBHOOK_ID: secrets.token_hex()}
             self.hass.config_entries.async_update_entry(self.config_entry, data=data)
 
-        if cloud.async_active_subscription(self.hass):
+        cloud_active = False
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            cloud_active = cloud.async_active_subscription(self.hass)
+        if cloud_active:
             if CONF_CLOUDHOOK_URL not in self.config_entry.data:
                 try:
                     webhook_url = await cloud.async_create_cloudhook(

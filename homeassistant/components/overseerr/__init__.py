@@ -7,7 +7,6 @@ from aiohttp.web_request import Request
 from aiohttp.web_response import Response
 from python_overseerr import OverseerrConnectionError
 
-from homeassistant.components import cloud
 from homeassistant.components.webhook import (
     async_generate_url,
     async_register,
@@ -64,14 +63,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: OverseerrConfigEntry) -
 
 async def async_remove_entry(hass: HomeAssistant, entry: OverseerrConfigEntry) -> None:
     """Cleanup when entry is removed."""
-    if cloud.async_active_subscription(hass):
-        try:
-            LOGGER.debug(
-                "Removing Overseerr cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
-            )
-            await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
-        except cloud.CloudNotAvailable:
-            pass
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        if cloud.async_active_subscription(hass):
+            try:
+                LOGGER.debug(
+                    "Removing Overseerr cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
+                )
+                await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
+            except cloud.CloudNotAvailable:
+                pass
 
 
 class OverseerrWebhookManager:
@@ -117,12 +120,16 @@ class OverseerrWebhookManager:
             if await self.test_and_set_webhook(url):
                 return
         LOGGER.info("Failed to register Overseerr webhook")
-        if cloud.async_active_subscription(self.hass):
-            LOGGER.info("Trying to register a cloudhook URL")
-            url = await _async_cloudhook_generate_url(self.hass, self.entry)
-            if await self.test_and_set_webhook(url):
-                return
-            LOGGER.error("Failed to register Overseerr cloudhook")
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if cloud.async_active_subscription(self.hass):
+                LOGGER.info("Trying to register a cloudhook URL")
+                url = await _async_cloudhook_generate_url(self.hass, self.entry)
+                if await self.test_and_set_webhook(url):
+                    return
+                LOGGER.error("Failed to register Overseerr cloudhook")
 
     async def check_need_change(self) -> bool:
         """Check if webhook needs to be changed."""
@@ -169,6 +176,9 @@ async def _async_cloudhook_generate_url(
     hass: HomeAssistant, entry: OverseerrConfigEntry
 ) -> str:
     """Generate the full URL for a webhook_id."""
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     if CONF_CLOUDHOOK_URL not in entry.data:
         webhook_id = entry.data[CONF_WEBHOOK_ID]
         webhook_url = await cloud.async_create_cloudhook(hass, webhook_id)

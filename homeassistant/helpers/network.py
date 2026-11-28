@@ -5,7 +5,6 @@ from ipaddress import ip_address
 import logging
 
 from aiohttp import hdrs
-from hass_nabucasa import remote
 import yarl
 
 from homeassistant.core import HomeAssistant
@@ -348,16 +347,8 @@ def _get_external_url(
 
 def _get_cloud_urls(hass: HomeAssistant) -> list[str]:
     """Get the Home Assistant Cloud URLs of this instance, custom domains first."""
-    if "cloud" not in hass.config.components:
-        raise NoURLAvailableError
-
-    # Local import to avoid circular dependencies
-    from homeassistant.components.cloud import CloudNotAvailable, async_remote_ui_urls  # noqa: PLC0415
-
-    try:
-        return async_remote_ui_urls(hass)
-    except CloudNotAvailable as err:
-        raise NoURLAvailableError from err
+    # The cloud integration (and hass-nabucasa) is removed.
+    raise NoURLAvailableError
 
 
 def _get_cloud_url(hass: HomeAssistant, require_current_request: bool = False) -> str:
@@ -372,7 +363,6 @@ def _get_cloud_url(hass: HomeAssistant, require_current_request: bool = False) -
 def is_cloud_connection(hass: HomeAssistant) -> bool:
     """Return True if the current connection is a nabucasa cloud connection."""
 
-    if "cloud" not in hass.config.components:
-        return False
-
-    return remote.is_cloud_request.get()
+    # The cloud integration (and hass-nabucasa) is removed, so this is
+    # always False.
+    return False

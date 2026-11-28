@@ -3,10 +3,9 @@
 import secrets
 from typing import Any, override
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_WEBHOOK_ID
-from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN
 
 from .const import DOMAIN
 from .helper import supports_encryption
@@ -28,13 +27,7 @@ class OwnTracksFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self.async_show_form(step_id="user")
 
-        try:
-            webhook_id, webhook_url, cloudhook = await self._get_webhook_id()
-        except cloud.CloudNotConnected:
-            return self.async_abort(
-                reason="cloud_not_connected",
-                translation_domain=HOMEASSISTANT_DOMAIN,
-            )
+        webhook_id, webhook_url, cloudhook = await self._get_webhook_id()
 
         secret = secrets.token_hex(16)
 
@@ -65,11 +58,14 @@ class OwnTracksFlow(ConfigFlow, domain=DOMAIN):
     async def _get_webhook_id(self):
         """Generate webhook ID."""
         webhook_id = webhook.async_generate_id()
-        if cloud.async_active_subscription(self.hass):
-            webhook_url = await cloud.async_create_cloudhook(self.hass, webhook_id)
-            cloudhook = True
-        else:
-            webhook_url = webhook.async_generate_url(self.hass, webhook_id)
-            cloudhook = False
+        cloudhook = False
+        webhook_url = webhook.async_generate_url(self.hass, webhook_id)
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if cloud.async_active_subscription(self.hass):
+                webhook_url = await cloud.async_create_cloudhook(self.hass, webhook_id)
+                cloudhook = True
 
         return webhook_id, webhook_url, cloudhook

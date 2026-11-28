@@ -24,7 +24,6 @@ from aiowithings.exceptions import (
 from aiowithings.util import to_enum
 from yarl import URL
 
-from homeassistant.components import cloud
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.webhook import (
     async_generate_id as webhook_generate_id,
@@ -49,6 +48,9 @@ from homeassistant.helpers.config_entry_oauth2_flow import (
 )
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.start import async_at_started
+
+if TYPE_CHECKING:
+    from homeassistant.components import cloud
 
 from .const import DEFAULT_TITLE, DOMAIN, LOGGER
 from .coordinator import (
@@ -176,6 +178,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: WithingsConfigEntry) -> 
             )
         )
 
+    if "cloud" not in hass.config.components:
+        entry.async_on_unload(async_at_started(hass, _async_register_webhook_later))
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        return
+
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     if cloud.async_active_subscription(hass):
         if cloud.async_is_connected(hass):
             entry.async_on_unload(async_at_started(hass, _async_register_webhook_later))
@@ -292,7 +302,13 @@ class WithingsWebhookManager:
             if self._webhooks_registered:
                 return
             self._cancel_pending_retry()
-            if cloud.async_active_subscription(self.hass):
+            cloud_active = False
+            if "cloud" in self.hass.config.components:
+                # Local import: the cloud integration is optional
+                from homeassistant.components import cloud  # noqa: PLC0415
+
+                cloud_active = cloud.async_active_subscription(self.hass)
+            if cloud_active:
                 webhook_url = await _async_cloudhook_generate_url(self.hass, self.entry)
             else:
                 webhook_url = webhook_generate_url(
@@ -434,6 +450,9 @@ async def _async_cloudhook_generate_url(
     hass: HomeAssistant, entry: WithingsConfigEntry
 ) -> str:
     """Generate the full URL for a webhook_id."""
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     if CONF_CLOUDHOOK_URL not in entry.data:
         webhook_id = entry.data[CONF_WEBHOOK_ID]
         # Some users already have their webhook as cloudhook.
@@ -449,14 +468,18 @@ async def _async_cloudhook_generate_url(
 
 async def async_remove_entry(hass: HomeAssistant, entry: WithingsConfigEntry) -> None:
     """Cleanup when entry is removed."""
-    if cloud.async_active_subscription(hass):
-        try:
-            LOGGER.debug(
-                "Removing Withings cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
-            )
-            await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
-        except cloud.CloudNotAvailable:
-            pass
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        if cloud.async_active_subscription(hass):
+            try:
+                LOGGER.debug(
+                    "Removing Withings cloudhook (%s)", entry.data[CONF_WEBHOOK_ID]
+                )
+                await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
+            except cloud.CloudNotAvailable:
+                pass
 
 
 def json_message_response(message: str, message_code: int) -> Response:

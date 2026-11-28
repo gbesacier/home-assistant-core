@@ -9,7 +9,7 @@ from typing import Any, Final
 import probatio
 
 from homeassistant.components.network import async_get_source_ip
-from homeassistant.const import EVENT_HOMEASSISTANT_START, EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, issue_registry as ir
@@ -272,30 +272,5 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.config.api = ApiConfig(
         local_ip, host, server_port, ssl_certificate is not None
     )
-
-    @callback
-    def _async_check_ssl_issue(_: Event) -> None:
-        if (
-            ssl_certificate is not None
-            and (hass.config.external_url or hass.config.internal_url) is None
-        ):
-            from homeassistant.components.cloud import (  # noqa: PLC0415
-                CloudNotAvailable,
-                async_remote_ui_url,
-            )
-
-            try:
-                async_remote_ui_url(hass)
-            except CloudNotAvailable:
-                ir.async_create_issue(
-                    hass,
-                    DOMAIN,
-                    "ssl_configured_without_configured_urls",
-                    is_fixable=False,
-                    severity=ir.IssueSeverity.ERROR,
-                    translation_key="ssl_configured_without_configured_urls",
-                )
-
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_START, _async_check_ssl_issue)
 
     return True

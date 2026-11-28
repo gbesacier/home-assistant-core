@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError
 from aiohttp.hdrs import METH_POST
@@ -15,13 +15,16 @@ from monzopy import (
     InvalidMonzoAPIResponseError,
 )
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.const import CONF_WEBHOOK_ID, EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import OAuth2TokenRequestReauthError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError
+
+if TYPE_CHECKING:
+    from homeassistant.components import cloud
 
 from .const import (
     ATTR_DATA,
@@ -99,18 +102,22 @@ class MonzoWebhookManager:
         )
         self.entry.async_on_unload(self._async_unregister_local_webhook)
         self.entry.async_on_unload(self._cancel_retry)
-        self.entry.async_on_unload(
-            cloud.async_listen_connection_change(
-                self.hass, self._async_cloud_connection_changed
+        if "cloud" in self.hass.config.components:
+            # Local import: the cloud integration is optional
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            self.entry.async_on_unload(
+                cloud.async_listen_connection_change(
+                    self.hass, self._async_cloud_connection_changed
+                )
             )
-        )
-        self.entry.async_on_unload(
-            cloud.async_listen_cloudhook_change(
-                self.hass,
-                self.entry.data[CONF_WEBHOOK_ID],
-                self._async_cloudhook_changed,
+            self.entry.async_on_unload(
+                cloud.async_listen_cloudhook_change(
+                    self.hass,
+                    self.entry.data[CONF_WEBHOOK_ID],
+                    self._async_cloudhook_changed,
+                )
             )
-        )
         self.entry.async_on_unload(
             self.hass.bus.async_listen(
                 EVENT_CORE_CONFIG_UPDATE, self._async_core_config_updated
@@ -131,7 +138,13 @@ class MonzoWebhookManager:
                 return
 
             webhook_url: str | None = None
-            if cloud.async_active_subscription(self.hass):
+            cloud_active = False
+            if "cloud" in self.hass.config.components:
+                # Local import: the cloud integration is optional
+                from homeassistant.components import cloud  # noqa: PLC0415
+
+                cloud_active = cloud.async_active_subscription(self.hass)
+            if cloud_active:
                 webhook_url = self.entry.data.get(CONF_CLOUDHOOK_URL)
                 if webhook_url is None and cloud.async_is_connected(self.hass):
                     try:

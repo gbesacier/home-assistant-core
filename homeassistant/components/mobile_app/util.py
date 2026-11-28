@@ -4,9 +4,9 @@
 import asyncio
 from typing import TYPE_CHECKING
 
-from homeassistant.components import cloud
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
     ATTR_APP_DATA,
@@ -66,6 +66,11 @@ async def async_create_cloud_hook(
     hass: HomeAssistant, webhook_id: str, entry: ConfigEntry | None
 ) -> str:
     """Create a cloud hook."""
+    if "cloud" not in hass.config.components:
+        raise HomeAssistantError("Cloud integration is not available")
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     async with _CLOUD_HOOK_LOCK:
         hook = await cloud.async_get_or_create_cloudhook(hass, webhook_id)
         if entry:

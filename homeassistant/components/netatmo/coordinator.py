@@ -16,7 +16,6 @@ from pyatmo.modules.device_types import (
 )
 from pyatmo.schedule import Schedule
 
-from homeassistant.components import cloud
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -182,7 +181,7 @@ class NetatmoDataHandler:
         # Netatmo can hold a registration made before this load, so the first
         # teardown drops one even though this load never registered
         self.webhook_dropped: bool = False
-        if config_entry.data["auth_implementation"] == cloud.DOMAIN:
+        if config_entry.data["auth_implementation"] == "cloud":
             self._interval_factor = CLOUD_FACTOR
             self._rate_limit = CLOUD_LIMIT
         else:

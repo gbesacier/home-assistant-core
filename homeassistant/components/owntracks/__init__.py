@@ -9,7 +9,7 @@ import re
 from aiohttp import web
 import probatio
 
-from homeassistant.components import cloud, mqtt, webhook
+from homeassistant.components import mqtt, webhook
 from homeassistant.components.device_tracker import TrackerEntityStateAttribute
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_WEBHOOK_ID, Platform
@@ -125,8 +125,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: OwnTracksConfigEntry) -
 
 async def async_remove_entry(hass: HomeAssistant, entry: OwnTracksConfigEntry) -> None:
     """Remove an OwnTracks config entry."""
-    if not entry.data.get("cloudhook"):
+    if not entry.data.get("cloudhook") or "cloud" not in hass.config.components:
         return
+
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
 
     await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
 

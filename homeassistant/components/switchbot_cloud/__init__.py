@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import dataclass, field
 from logging import getLogger
+from typing import TYPE_CHECKING
 
 from aiohttp import web
 from switchbot_api import (
@@ -16,7 +17,7 @@ from switchbot_api import (
     SwitchBotDeviceOfflineError,
 )
 
-from homeassistant.components import cloud, webhook
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_API_TOKEN, CONF_WEBHOOK_ID, Platform
 from homeassistant.core import HomeAssistant
@@ -29,6 +30,9 @@ from homeassistant.helpers.typing import ConfigType
 from .const import CONF_CLOUDHOOK_URL, DEVICE_SUPPORT_MAP, DOMAIN, ENTRY_TITLE
 from .coordinator import SwitchBotCoordinator
 from .services import async_setup_services
+
+if TYPE_CHECKING:
+    from homeassistant.components import cloud
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema("switchbot_cloud")
 
@@ -333,9 +337,15 @@ async def async_setup_entry(
 
     # Listening before the first attempt, so a cloud that connects while the
     # entry is still setting up is not missed
-    entry.async_on_unload(
-        cloud.async_listen_connection_change(hass, _handle_cloud_connection_change)
-    )
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        entry.async_on_unload(
+            cloud.async_listen_connection_change(
+                hass, _handle_cloud_connection_change
+            )
+        )
 
     await _async_initialize_webhook()
 
@@ -451,7 +461,13 @@ async def _async_get_webhook_url(
     and let the connection-change listener create the cloudhook once connected.
     Without a subscription we use the locally generated webhook URL.
     """
-    if cloud.async_active_subscription(hass):
+    cloud_active = False
+    if "cloud" in hass.config.components:
+        # Local import: the cloud integration is optional
+        from homeassistant.components import cloud  # noqa: PLC0415
+
+        cloud_active = cloud.async_active_subscription(hass)
+    if cloud_active:
         if CONF_CLOUDHOOK_URL in entry.data:
             return str(entry.data[CONF_CLOUDHOOK_URL])
         if cloud.async_is_connected(hass):
@@ -480,6 +496,11 @@ async def async_remove_entry(
     """Clean up the cloudhook (if any) when the entry is removed."""
     if CONF_CLOUDHOOK_URL not in entry.data:
         return
+    if "cloud" not in hass.config.components:
+        return
+    # Local import: the cloud integration is optional
+    from homeassistant.components import cloud  # noqa: PLC0415
+
     with contextlib.suppress(cloud.CloudNotAvailable):
         await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
         _LOGGER.debug(
